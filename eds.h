@@ -80,7 +80,7 @@ void _list_assert_type(list *list, const char *check, const char *action);
 
 #ifndef EDS_NO_HASHMAP
 
-typedef struct hashmap hashmap_t;
+typedef struct hashmap hashmap;
 #define EDS_HASHMAP_INITIAL_CAPACITY 8
 #define EDS_HASHMAP_LOAD_FACTOR 0.6f
 
@@ -138,7 +138,7 @@ typedef struct hashmap hashmap_t;
 #define strmap_contains(StrMap, Key) \
   (strmap_assert_strmap(StrMap, "contains"), _hashmap_contains(StrMap, &(char *){Key}))
 
-hashmap_t *_hashmap_create(
+hashmap *_hashmap_create(
     size_t capacity,
     size_t key_size,
     size_t val_size,
@@ -148,38 +148,38 @@ hashmap_t *_hashmap_create(
     size_t (*hash_fn)(const void *, size_t),
     float load_factor);
 
-void hashmap_set_key_free_fn(hashmap_t *hashmap, void (*key_free_fn)(void *));
+void hashmap_set_key_free_fn(hashmap *hashmap, void (*key_free_fn)(void *));
 #define strmap_set_key_free_fn(strmap, free_fn) hashmap_set_key_free_fn(strmap, free_fn)
-void hashmap_set_val_free_fn(hashmap_t *hashmap, void (*val_free_fn)(void *));
+void hashmap_set_val_free_fn(hashmap *hashmap, void (*val_free_fn)(void *));
 #define strmap_set_val_free_fn(strmap, free_fn) hashmap_set_val_free_fn(strmap, free_fn)
 
-void _hashmap_destroy(hashmap_t **hashmap);
+void _hashmap_destroy(hashmap **hashmap);
 
-size_t hashmap_capacity(hashmap_t *hashmap);
+size_t hashmap_capacity(hashmap *hashmap);
 #define strmap_capacity(strmap) hashmap_capacity(strmap)
 
-size_t hashmap_size(hashmap_t *hashmap);
+size_t hashmap_size(hashmap *hashmap);
 #define strmap_size(strmap) hashmap_size(strmap)
 
-void _hashmap_grow(hashmap_t *hashmap);
-void _hashmap_set(hashmap_t *hashmap, void *key, void *value);
+void _hashmap_grow(hashmap *hashmap);
+void _hashmap_set(hashmap *hashmap, void *key, void *value);
 
-bool _hashmap_get(hashmap_t *hashmap, void *key, void *out_target);
+bool _hashmap_get(hashmap *hashmap, void *key, void *out_target);
 
-bool _hashmap_remove(hashmap_t *hashmap, void *key);
-bool _hashmap_pop(hashmap_t *hashmap, void *key, void *out_target);
+bool _hashmap_remove(hashmap *hashmap, void *key);
+bool _hashmap_pop(hashmap *hashmap, void *key, void *out_target);
 
-void _hashmap_assert_type(hashmap_t *hashmap, const char *key_name, const char *val_name, const char *action);
-void _hashmap_assert_val_type(hashmap_t *hashmap, const char *val_name, const char *action);
-void _hashmap_assert_key_type(hashmap_t *hashmap, const char *key_name, const char *action);
+void _hashmap_assert_type(hashmap *hashmap, const char *key_name, const char *val_name, const char *action);
+void _hashmap_assert_val_type(hashmap *hashmap, const char *val_name, const char *action);
+void _hashmap_assert_key_type(hashmap *hashmap, const char *key_name, const char *action);
 
-void _strmap_assert_type(hashmap_t *hashmap, const char *val_name, const char *action);
-void _strmap_assert_strmap(hashmap_t *hashmap, const char *action);
+void _strmap_assert_type(hashmap *hashmap, const char *val_name, const char *action);
+void _strmap_assert_strmap(hashmap *hashmap, const char *action);
 
-void hashmap_clear(hashmap_t *hashmap);
+void hashmap_clear(hashmap *hashmap);
 #define strmap_clear(strmap) hashmap_clear(strmap)
 
-bool _hashmap_contains(hashmap_t *hashmap, void *key);
+bool _hashmap_contains(hashmap *hashmap, void *key);
 #endif // EDS_NO_HASHMAP
 
 #ifndef EDS_NO_STRINGS
@@ -348,7 +348,7 @@ list *_list_create(size_t capacity, size_t data_size, void (*free_fn)(void *), c
   if (!capacity) {
     eds_error("list cannot have 0 capacity");
   }
-  list *list = eds_malloc(sizeof(list));
+  list *list = eds_malloc(sizeof(struct list));
   list->capacity = capacity;
   list->size = 0;
   list->data_size = data_size;
@@ -576,7 +576,7 @@ struct hashmap {
   float load_factor;
 };
 
-hashmap_t *_hashmap_create(
+hashmap *_hashmap_create(
     size_t capacity,
     size_t key_size,
     size_t val_size,
@@ -586,7 +586,7 @@ hashmap_t *_hashmap_create(
     size_t (*hash_fn)(const void *, size_t),
     float load_factor) {
 
-  hashmap_t *hm = eds_malloc(sizeof(hashmap_t));
+  hashmap *hm = eds_malloc(sizeof(hashmap));
   hm->keys = eds_malloc(key_size * capacity);
   hm->key_size = key_size;
   hm->key_free_fn = NULL;
@@ -610,15 +610,15 @@ hashmap_t *_hashmap_create(
   return hm;
 }
 
-void hashmap_set_key_free_fn(hashmap_t *hashmap, void (*key_free_fn)(void *)) {
+void hashmap_set_key_free_fn(hashmap *hashmap, void (*key_free_fn)(void *)) {
   hashmap->key_free_fn = key_free_fn;
 }
-void hashmap_set_val_free_fn(hashmap_t *hashmap, void (*val_free_fn)(void *)) {
+void hashmap_set_val_free_fn(hashmap *hashmap, void (*val_free_fn)(void *)) {
   hashmap->val_free_fn = val_free_fn;
 }
 
-void _hashmap_destroy(hashmap_t **hashmap) {
-  hashmap_t *hm = *hashmap;
+void _hashmap_destroy(hashmap **hashmapptr) {
+  hashmap *hm = *hashmapptr;
   if (!hm)
     return;
 
@@ -640,17 +640,17 @@ void _hashmap_destroy(hashmap_t **hashmap) {
   free(hm->keys);
   free(hm->states);
   free(hm);
-  *hashmap = NULL;
+  *hashmapptr = NULL;
 }
 
-size_t hashmap_capacity(hashmap_t *hashmap) {
+size_t hashmap_capacity(hashmap *hashmap) {
   return hashmap->capacity;
 }
-size_t hashmap_size(hashmap_t *hashmap) {
+size_t hashmap_size(hashmap *hashmap) {
   return hashmap->size;
 }
 
-void _hashmap_grow(hashmap_t *hashmap) {
+void _hashmap_grow(hashmap *hashmap) {
   size_t cap = hashmap->capacity;
   size_t new_cap = hashmap->capacity * 2;
 
@@ -687,7 +687,7 @@ void _hashmap_grow(hashmap_t *hashmap) {
   hashmap->capacity = new_cap;
 }
 
-void _hashmap_set(hashmap_t *hashmap, void *key, void *value) {
+void _hashmap_set(hashmap *hashmap, void *key, void *value) {
   if (hashmap->size >= hashmap->capacity * hashmap->load_factor) {
     _hashmap_grow(hashmap);
   }
@@ -713,7 +713,7 @@ void _hashmap_set(hashmap_t *hashmap, void *key, void *value) {
   }
 }
 
-bool _hashmap_get(hashmap_t *hashmap, void *key, void *out_target) {
+bool _hashmap_get(hashmap *hashmap, void *key, void *out_target) {
   size_t idx = hashmap->hash_fn(key, hashmap->key_size) & (hashmap->capacity - 1);
 
   for (size_t i = idx; i < hashmap->capacity; i++) {
@@ -734,7 +734,7 @@ bool _hashmap_get(hashmap_t *hashmap, void *key, void *out_target) {
   return false;
 }
 
-bool _hashmap_remove(hashmap_t *hashmap, void *key) {
+bool _hashmap_remove(hashmap *hashmap, void *key) {
   size_t hash = hashmap->hash_fn(key, hashmap->key_size);
 
   for (size_t i = 0; i < hashmap->capacity; i++) {
@@ -762,7 +762,7 @@ bool _hashmap_remove(hashmap_t *hashmap, void *key) {
   return false;
 }
 
-bool _hashmap_pop(hashmap_t *hashmap, void *key, void *out_target) {
+bool _hashmap_pop(hashmap *hashmap, void *key, void *out_target) {
   size_t hash = hashmap->hash_fn(key, hashmap->key_size);
 
   for (size_t i = 0; i < hashmap->capacity; i++) {
@@ -790,7 +790,7 @@ bool _hashmap_pop(hashmap_t *hashmap, void *key, void *out_target) {
   return false;
 }
 
-void _hashmap_assert_type(hashmap_t *hashmap, const char *key_name, const char *val_name, const char *action) {
+void _hashmap_assert_type(hashmap *hashmap, const char *key_name, const char *val_name, const char *action) {
   if (strcmp(key_name, hashmap->key_name) != 0 || strcmp(val_name, hashmap->val_name) != 0) {
     if (action) {
       eds_error("Type mismatch. Trying to use %s with type (%s, %s) on hashmap of type (%s, %s).",
@@ -805,7 +805,7 @@ void _hashmap_assert_type(hashmap_t *hashmap, const char *key_name, const char *
   }
 }
 
-void _hashmap_assert_key_type(hashmap_t *hashmap, const char *key_name, const char *action) {
+void _hashmap_assert_key_type(hashmap *hashmap, const char *key_name, const char *action) {
   if (strcmp(key_name, hashmap->key_name) != 0) {
     if (action) {
       eds_error("Type mismatch. Trying to use %s with key type '%s' on hashmap with key type '%s'.",
@@ -820,7 +820,7 @@ void _hashmap_assert_key_type(hashmap_t *hashmap, const char *key_name, const ch
   }
 }
 
-void _hashmap_assert_val_type(hashmap_t *hashmap, const char *val_name, const char *action) {
+void _hashmap_assert_val_type(hashmap *hashmap, const char *val_name, const char *action) {
   if (strcmp(val_name, hashmap->val_name) != 0) {
     if (action) {
       eds_error("Type mismatch. Trying to use %s with value type '%s' on hashmap with value type '%s'.",
@@ -835,7 +835,7 @@ void _hashmap_assert_val_type(hashmap_t *hashmap, const char *val_name, const ch
   }
 }
 
-void _strmap_assert_type(hashmap_t *hashmap, const char *val_name, const char *action) {
+void _strmap_assert_type(hashmap *hashmap, const char *val_name, const char *action) {
   bool is_strmap = hashmap->cmp_fn == _eds_cmp_str;
   bool correct_value = strcmp(val_name, hashmap->val_name) == 0;
   if (is_strmap && !correct_value) {
@@ -852,7 +852,7 @@ void _strmap_assert_type(hashmap_t *hashmap, const char *val_name, const char *a
   }
 }
 
-void _strmap_assert_strmap(hashmap_t *hashmap, const char *action) {
+void _strmap_assert_strmap(hashmap *hashmap, const char *action) {
   bool is_strmap = hashmap->cmp_fn == _eds_cmp_str;
   if (!is_strmap) {
     if (action) {
@@ -866,7 +866,7 @@ void _strmap_assert_strmap(hashmap_t *hashmap, const char *action) {
   }
 }
 
-void hashmap_clear(hashmap_t *hashmap) {
+void hashmap_clear(hashmap *hashmap) {
   for (size_t i = 0; i < hashmap->capacity; i++) {
     if (hashmap->states[i] == 1) {
       void *key = (char *)hashmap->keys + i * hashmap->key_size;
@@ -882,7 +882,7 @@ void hashmap_clear(hashmap_t *hashmap) {
   hashmap->size = 0;
 }
 
-bool _hashmap_contains(hashmap_t *hashmap, void *key) {
+bool _hashmap_contains(hashmap *hashmap, void *key) {
   size_t idx = hashmap->hash_fn(key, hashmap->key_size) & (hashmap->capacity - 1);
 
   for (size_t i = idx; i < hashmap->capacity; i++) {
