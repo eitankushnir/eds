@@ -192,17 +192,25 @@ struct estr_header *_estr_header(estr str);
 size_t estr_len(estr str);
 size_t estr_cap(estr str);
 
-estr estr_copy(estr dest, const char *src);
-estr estr_copy_estr(estr dest, estr src);
+estr _estr_copy(estr *destptr, const char *src);
+#define estr_copy(dest, cstring_src) _estr_copy(&(dest), cstring_src)
 
-estr estr_cat(estr dest, const char *src);
-estr estr_catf(estr dest, const char *fmt, ...)
+estr _estr_copy_estr(estr *destptr, estr src);
+#define estr_copy_estr(dest, estr_src) _estr_copy(&(dest), estr_src)
+
+estr _estr_cat(estr *destptr, const char *src);
+#define estr_cat(dest, cstring_src) _estr_cat(&(dest), cstring_src)
+
+estr _estr_catf(estr *destptr, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
-estr estr_cat_estr(estr dest, estr src);
+#define estr_catf(dest, fmt, ...) _estr_catf(&(dest), fmt, __VA_ARGS__)
 
-estr estr_setlen(estr str, size_t len);
-void _estr_setlen(estr str, size_t len);
-estr estr_setcap(estr str, size_t cap);
+estr _estr_cat_estr(estr *destptr, estr src);
+#define estr_cat_estr(dest, estr_src) _estr_cat_estr(&(dest), estr_src)
+
+estr _estr_setlen(estr str, size_t len);
+void _estr_setlen_field(estr str, size_t len);
+estr _estr_setcap(estr *strptr, size_t cap);
 
 estr estr_create_empty(size_t capacity);
 #define estr(content) _estr(content)
@@ -212,6 +220,7 @@ estr estrf(const char *fmt, ...)
 #define estr_empty estr_create_empty(EDS_ESTR_INITIAL_CAPACITY)
 
 #define estr_free(str) free(_estr_header(str))
+void estr_free_ptr(void *estr_ptr);
 
 #endif // EDS_NO_STRINGS
 
@@ -928,7 +937,7 @@ estr estr_create_empty(size_t capacity) {
   return str;
 }
 
-estr estr(const char *orig) {
+estr _estr(const char *orig) {
   size_t len = strlen(orig);
   struct estr_header *header = eds_malloc(sizeof(char) * (len + 1) + sizeof(struct estr_header));
   header->capacity = len;
@@ -956,41 +965,45 @@ estr estrf(const char *fmt, ...) {
   return str;
 }
 
-estr estr_copy(estr dest, const char *src) {
+estr _estr_copy(estr *destptr, const char *src) {
+  estr dest = *destptr;
   size_t srclen = strlen(src);
   if (estr_cap(dest) < srclen)
-    dest = estr_setcap(dest, srclen);
+    dest = _estr_setcap(destptr, srclen);
 
   memcpy(dest, src, srclen + 1);
   return dest;
 }
 
-estr estr_copy_estr(estr dest, estr src) {
+estr _estr_copy_estr(estr *destptr, estr src) {
+  estr dest = *destptr;
   size_t srclen = estr_len(src);
   if (estr_cap(dest) < srclen)
-    dest = estr_setcap(dest, srclen);
+    dest = _estr_setcap(destptr, srclen);
 
   memcpy(dest, src, srclen + 1);
   return dest;
 }
 
-estr estr_cat(estr dest, const char *src) {
+estr _estr_cat(estr *destptr, const char *src) {
+  estr dest = *destptr;
   size_t srclen = strlen(src);
   if (estr_cap(dest) < srclen + estr_len(dest))
-    dest = estr_setcap(dest, srclen + estr_len(dest));
+    dest = _estr_setcap(destptr, srclen + estr_len(dest));
 
   memcpy(dest + estr_len(dest), src, srclen + 1);
   return dest;
 }
 
-estr estr_catf(estr dest, const char *fmt, ...) {
+estr _estr_catf(estr *destptr, const char *fmt, ...) {
+  estr dest = *destptr;
   va_list vargs;
   va_start(vargs);
   size_t len = vsnprintf(NULL, 0, fmt, vargs);
   va_end(vargs);
 
   if (estr_cap(dest) <= estr_len(dest) + len)
-    dest = estr_setcap(dest, estr_len(dest) + len);
+    dest = _estr_setcap(destptr, estr_len(dest) + len);
 
   va_start(vargs);
   vsnprintf(dest + estr_len(dest), len + 1, fmt, vargs);
@@ -1000,16 +1013,17 @@ estr estr_catf(estr dest, const char *fmt, ...) {
   return dest;
 }
 
-estr estr_cat_estr(estr dest, estr src) {
+estr _estr_cat_estr(estr *destptr, estr src) {
+  estr dest = *destptr;
   size_t srclen = estr_len(src);
   if (estr_cap(dest) < srclen + estr_len(dest))
-    dest = estr_setcap(dest, srclen + estr_len(dest));
+    dest = _estr_setcap(destptr, srclen + estr_len(dest));
 
   memcpy(dest + estr_len(dest), src, srclen + 1);
   return dest;
 }
 
-estr estr_setlen(estr str, size_t len) {
+estr _estr_setlen(estr str, size_t len) {
   if (len > estr_len(str))
     eds_error("Cannot use estr_setlen with length %zu which is larger than list length %zu. \nTo extend the string use estr_setcap.", len, estr_len(str));
 
@@ -1017,13 +1031,14 @@ estr estr_setlen(estr str, size_t len) {
   return str;
 }
 
-void _estr_setlen(estr str, size_t len) {
+void _estr_setlen_field(estr str, size_t len) {
   _estr_header(str)->length = len;
 }
-estr estr_setcap(estr str, size_t cap) {
+estr _estr_setcap(estr *strptr, size_t cap) {
   if (!cap)
     eds_error("Cannot set estr capacity to 0");
 
+  estr str = *strptr;
   struct estr_header *header = _estr_header(str);
   header = eds_realloc(header, sizeof(struct estr_header) + sizeof(char) * (cap + 1));
   header->capacity = cap;
@@ -1033,7 +1048,13 @@ estr estr_setcap(estr str, size_t cap) {
   }
 
   str = (estr)(header + 1);
+  *strptr = str;
   return str;
+}
+
+void estr_free_ptr(void *estr_ptr) {
+  estr s = *(estr *)estr_ptr;
+  free(_estr_header(s));
 }
 
 #endif // EDS_NO_STRING
